@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build-context": "node build-docs-context.js",
+    "test": "node --test",
     "start": "node server.js",
     "dev": "node build-docs-context.js && node server.js"
   },

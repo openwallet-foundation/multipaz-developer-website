@@ -8,7 +8,9 @@ Backend API for the Ask AI widget on the Multipaz developer website. Provides ch
 |---|---|---|
 | `GEMINI_API_KEY` | Yes | Google Gemini API key for the chat endpoint |
 | `GEMINI_MODEL` | No | Gemini model for chat (default: `gemini-3.5-flash`) |
-| `GEMINI_FALLBACK_MODEL` | No | Model to try on the last retry when the primary keeps failing (429/5xx or network error), and right away when the primary returns 404; `none` disables it (default: `gemini-3.5-flash-lite`) |
+| `GEMINI_FALLBACK_MODEL` | No | Model to try on the last retry when the primary keeps failing (429/5xx or network error), and right away when the primary returns 404 or is too slow to start answering; `none` disables it (default: `gemini-3.5-flash-lite`) |
+| `GEMINI_FIRST_CHUNK_TIMEOUT_MS` | No | How long to wait for a model's first chunk before abandoning it: the primary switches to the fallback, the fallback returns an error (default: `15000`) |
+| `GEMINI_STALL_TIMEOUT_MS` | No | Ends an answer with an error when the stream sends nothing for this long, instead of waiting for the platform's function timeout (default: `30000`) |
 | `GEMINI_THINKING_LEVEL` | No | Gemini 3 thinking level: `minimal`, `low`, `medium` or `high`; higher is slower to start answering (default: `low`) |
 | `ELEVENLABS_API_KEY` | No | ElevenLabs API key for text-to-speech |
 | `ELEVENLABS_VOICE_ID` | No | ElevenLabs voice ID (default: `JBFqnCBsd6RMkjVDRZzb` — George) |
