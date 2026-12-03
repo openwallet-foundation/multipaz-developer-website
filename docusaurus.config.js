@@ -181,8 +181,8 @@ const config = {
           '@type': 'ContactPoint',
           contactType: 'community support',
           // schema.org expects `email` to be an email address, so the Discord
-          // channel (the actual support venue) is referenced via `url`.
-          url: 'https://discord.com/channels/1022962884864643214/1179828955717574707',
+          // community (the actual support venue) is referenced via `url`.
+          url: 'https://discord.com/invite/openwalletfoundation',
           availableLanguage: ['English'],
         },
         sameAs: [
@@ -330,6 +330,23 @@ const config = {
               {
                 label: 'Codelabs',
                 to: '/codelabs',
+              },
+            ],
+          },
+          {
+            title: 'Project',
+            items: [
+              {
+                label: 'About',
+                to: '/about',
+              },
+              {
+                label: 'Contact',
+                to: '/contact',
+              },
+              {
+                label: 'Privacy',
+                to: '/privacy',
               },
             ],
           },
