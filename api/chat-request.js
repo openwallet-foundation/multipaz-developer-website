@@ -1,7 +1,7 @@
 // Builds the Gemini request for a chat: system prompt with retrieved doc
-// excerpts, plus the conversation as `contents`. Shared by api/chat.js (Vercel)
-// and server.js (Docker/local).
-// Lives outside api/ so Vercel doesn't deploy it as its own function.
+// excerpts, plus the conversation as `contents`. Shared by server.js (Vercel
+// and Docker/local).
+// Not a Vercel function entrypoint; imported by server.js.
 
 const { search, formatExcerpts, retrievalQuery } = require('./docs-retrieval');
 

@@ -2,6 +2,8 @@
 
 Backend API for the Ask AI widget on the Multipaz developer website. Provides chat (Gemini), text-to-speech (ElevenLabs), and feedback collection (Google Sheets) endpoints.
 
+In the current production deployment this runs `server.js` as a single Node function (the Vercel project's framework preset is Node). The former `api/api/*` functions and `api/vercel.json` are not used and have been removed.
+
 ## Environment Variables
 
 | Variable | Required | Description |
@@ -17,9 +19,8 @@ Backend API for the Ask AI widget on the Multipaz developer website. Provides ch
 | `ELEVENLABS_MODEL_ID` | No | ElevenLabs model (default: `eleven_turbo_v2_5`) |
 | `FEEDBACK_WEBHOOK_URL` | No | Google Apps Script web app URL for feedback collection |
 | `ALLOWED_ORIGINS` | No | Comma-separated allowed CORS origins (default: `http://localhost:3000,http://localhost:3001,http://localhost:3010`) |
-| `RATE_LIMIT_PER_MIN` | No | Max requests per IP per minute (default: `10`) |
-| `DAILY_REQUEST_LIMIT` | No | Global daily cap on Gemini calls; invalid requests don't count (default: `300`) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | No | Upstash Redis REST credentials (set automatically by Vercel's Upstash integration; `UPSTASH_REDIS_REST_URL`/`_TOKEN` also work). When set, the per-IP and daily limits are shared across all instances and the daily window is the UTC day; otherwise they're in-memory per instance. |
+| `DAILY_REQUEST_LIMIT` | No | In-memory daily cap on Gemini calls, per instance; invalid requests don't count (default: `300`) |
+| `FEEDBACK_LIMIT_PER_MIN` | No | In-memory global cap on feedback requests per minute, per instance (default: `30`) |
 | `PORT` | No | Server port (default: `3010`) |
 
 For production, these are set as **Vercel environment variables** (Settings > Environment Variables in the Vercel dashboard, or via `vercel env add`).
@@ -41,6 +42,21 @@ ELEVENLABS_API_KEY=your_key \
 FEEDBACK_WEBHOOK_URL=https://script.google.com/macros/s/.../exec \
 node server.js
 ```
+
+## Rate limiting
+
+Per-IP limits are enforced by **Vercel's firewall at the edge**, before the function runs. They apply to the Vercel deployment, not to a server run directly (`node server.js`, including the Dockerfile).
+
+| Endpoint | Limit |
+|---|---|
+| `POST /api/chat` | 20 requests/minute per IP |
+| `POST /api/tts` | 10 requests/minute per IP |
+
+Excess requests are rejected with HTTP `429` by Vercel. The app does not store IP addresses and has no per-IP limiter of its own.
+
+Configure or recreate the rules in the Vercel dashboard under **Firewall → Rate Limiting**, or with `vercel firewall rules add` (the `rate_limit` action is not available in `vercel.json`). See Vercel's [rate-limiting guide](https://vercel.com/guides/add-rate-limiting-vercel).
+
+The server also keeps an in-memory daily cap on Gemini calls (`DAILY_REQUEST_LIMIT`, default `300`) and a global in-memory cap on feedback requests (`FEEDBACK_LIMIT_PER_MIN`, default `30`). Both are per instance and reset on cold start; they are backstops, not precise quotas, and they keep no IP addresses. The daily cap can be removed once a quota is configured on the Gemini API key; the feedback cap can go when #131 removes the feedback endpoint.
 
 ## Endpoints
 

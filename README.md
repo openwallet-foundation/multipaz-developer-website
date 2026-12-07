@@ -123,7 +123,7 @@ cd api
 npm run build-context
 ```
 
-This fetches the latest remote files and re-aggregates everything into `docs-context.txt`. The file is bundled into the Vercel serverless function at deploy time via `vercel.json`.
+This fetches the latest remote files and re-aggregates everything into `docs-context.txt`. Run `npm run build-context` before deploying; `server.js` loads the file at startup, so it must be included in the API function bundle.
 
 ### Adding new documentation sources
 
@@ -138,8 +138,9 @@ To include a new **file from the multipaz repo**, add its path to the `MULTIPAZ_
 |---|---|
 | `GEMINI_API_KEY` | Google Gemini API key |
 | `ALLOWED_ORIGINS` | Comma-separated list of allowed CORS origins |
-| `RATE_LIMIT_PER_MIN` | Max requests per IP per minute (default: 10) |
-| `DAILY_REQUEST_LIMIT` | Max total requests per day across all users (default: 300) |
+| `DAILY_REQUEST_LIMIT` | In-memory daily cap on Gemini calls, per instance (default: 300) |
+
+Per-IP limits are enforced by Vercel's firewall, not by the app. These apply to the Vercel deployment; see [api/README.md](api/README.md#rate-limiting) for the limits and how to configure them.
 
 **Docusaurus build** (set as [GitHub repo variables](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/store-information-in-variables#creating-configuration-variables-for-a-repository) under Settings → Secrets and variables → Actions → Variables):
 | Variable | Description |
