@@ -1,6 +1,6 @@
 # Ask AI API Server
 
-Backend API for the Ask AI widget on the Multipaz developer website. Provides chat (Gemini), text-to-speech (ElevenLabs), and feedback collection (Google Sheets) endpoints.
+Backend API for the Ask AI widget on the Multipaz developer website. Provides chat (Gemini) and text-to-speech (ElevenLabs) endpoints.
 
 In the current production deployment this runs `server.js` as a single Node function (the Vercel project's framework preset is Node). The former `api/api/*` functions and `api/vercel.json` are not used and have been removed.
 
@@ -17,10 +17,8 @@ In the current production deployment this runs `server.js` as a single Node func
 | `ELEVENLABS_API_KEY` | No | ElevenLabs API key for text-to-speech |
 | `ELEVENLABS_VOICE_ID` | No | ElevenLabs voice ID (default: `JBFqnCBsd6RMkjVDRZzb` — George) |
 | `ELEVENLABS_MODEL_ID` | No | ElevenLabs model (default: `eleven_turbo_v2_5`) |
-| `FEEDBACK_WEBHOOK_URL` | No | Google Apps Script web app URL for feedback collection |
 | `ALLOWED_ORIGINS` | No | Comma-separated allowed CORS origins (default: `http://localhost:3000,http://localhost:3001,http://localhost:3010`) |
 | `DAILY_REQUEST_LIMIT` | No | In-memory daily cap on Gemini calls, per instance; invalid requests don't count (default: `300`) |
-| `FEEDBACK_LIMIT_PER_MIN` | No | In-memory global cap on feedback requests per minute, per instance (default: `30`) |
 | `PORT` | No | Server port (default: `3010`) |
 
 For production, these are set as **Vercel environment variables** (Settings > Environment Variables in the Vercel dashboard, or via `vercel env add`).
@@ -39,7 +37,6 @@ GEMINI_API_KEY=your_key node server.js
 # Start with all features
 GEMINI_API_KEY=your_key \
 ELEVENLABS_API_KEY=your_key \
-FEEDBACK_WEBHOOK_URL=https://script.google.com/macros/s/.../exec \
 node server.js
 ```
 
@@ -56,7 +53,7 @@ Excess requests are rejected with HTTP `429` by Vercel. The app does not store I
 
 Configure or recreate the rules in the Vercel dashboard under **Firewall → Rate Limiting**, or with `vercel firewall rules add` (the `rate_limit` action is not available in `vercel.json`). See Vercel's [rate-limiting guide](https://vercel.com/guides/add-rate-limiting-vercel).
 
-The server also keeps an in-memory daily cap on Gemini calls (`DAILY_REQUEST_LIMIT`, default `300`) and a global in-memory cap on feedback requests (`FEEDBACK_LIMIT_PER_MIN`, default `30`). Both are per instance and reset on cold start; they are backstops, not precise quotas, and they keep no IP addresses. The daily cap can be removed once a quota is configured on the Gemini API key; the feedback cap can go when #131 removes the feedback endpoint.
+The server also keeps an in-memory daily cap on Gemini calls (`DAILY_REQUEST_LIMIT`, default `300`). It is per instance and resets on cold start, so it is a backstop, not a precise quota; it can be removed once a quota is configured on the Gemini API key.
 
 ## Endpoints
 
@@ -68,38 +65,6 @@ Rather than sending all of `docs-context.txt` (~100k tokens) with every question
 ### `POST /api/tts`
 Text-to-speech via ElevenLabs. Accepts `{ text: string }` and returns `audio/mpeg` stream.
 
-### `POST /api/feedback`
-Feedback proxy — forwards thumbs-up/down ratings to a Google Sheets webhook. Accepts `{ rating: "up"|"down", question: string, answer: string }`.
+## Feedback
 
-## Setting Up Feedback (Google Sheets)
-
-1. Create a Google Sheet with columns: `timestamp`, `rating`, `question`, `answer`
-2. Open **Extensions > Apps Script**
-3. Paste the following:
-
-```javascript
-function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  var data = JSON.parse(e.postData.contents);
-  sheet.appendRow([
-    data.timestamp,
-    data.rating,
-    data.question,
-    data.answer
-  ]);
-  return ContentService.createTextOutput('OK');
-}
-```
-
-4. **Deploy > New deployment** > Type: Web app > Execute as: Me > Who has access: Anyone
-5. Authorize when prompted
-6. Copy the web app URL and set it as `FEEDBACK_WEBHOOK_URL`
-
-### Privacy
-
-Feedback collection is anonymous. The only data stored is:
-- Timestamp
-- Rating (up/down)
-- The question and answer text
-
-No personally identifiable information is collected — no IP addresses, user identities, cookies, or tracking IDs.
+Answer feedback does not go through this API. The “Something wrong? Report it” link under each answer opens a prefilled public issue using `.github/ISSUE_TEMPLATE/ask-ai-feedback.md`, so the question, answer, and page URL are only sent to GitHub when the user submits the issue.
