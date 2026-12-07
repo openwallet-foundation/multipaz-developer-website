@@ -4,7 +4,7 @@ const { GoogleGenAI } = require('@google/genai');
 const { loadIndex } = require('./docs-retrieval');
 const { buildChatRequest } = require('./chat-request');
 const { generateStreamWithRetry } = require('./gemini');
-const { checkRateLimit, takeDailyQuota } = require('./limits');
+const { takeDailyQuota, takeFeedbackQuota } = require('./limits');
 
 const docsIndex = loadIndex(path.join(__dirname, 'docs-context.txt'));
 
@@ -50,14 +50,14 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ error: 'Not found' }));
   }
 
-  const rateLimited = await checkRateLimit(req);
-  if (rateLimited) {
-    res.writeHead(rateLimited.status, { 'Content-Type': 'application/json', ...cors });
-    return res.end(JSON.stringify({ error: rateLimited.error }));
-  }
-
   // --- Feedback endpoint ---
   if (req.url === '/api/feedback') {
+    const feedbackLimited = takeFeedbackQuota();
+    if (feedbackLimited) {
+      res.writeHead(feedbackLimited.status, { 'Content-Type': 'application/json', ...cors });
+      return res.end(JSON.stringify({ error: feedbackLimited.error }));
+    }
+
     try {
       const { rating, question, answer } = await parseBody(req);
 
@@ -186,7 +186,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ error: 'messages must end with a non-empty user message' }));
     }
 
-    const overQuota = await takeDailyQuota();
+    const overQuota = takeDailyQuota();
     if (overQuota) {
       res.writeHead(overQuota.status, { 'Content-Type': 'application/json', ...cors });
       return res.end(JSON.stringify({ error: overQuota.error }));
