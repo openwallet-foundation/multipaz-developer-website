@@ -4,7 +4,7 @@ const { GoogleGenAI } = require('@google/genai');
 const { loadIndex } = require('./docs-retrieval');
 const { buildChatRequest } = require('./chat-request');
 const { generateStreamWithRetry } = require('./gemini');
-const { takeDailyQuota, takeFeedbackQuota } = require('./limits');
+const { takeDailyQuota } = require('./limits');
 
 const docsIndex = loadIndex(path.join(__dirname, 'docs-context.txt'));
 
@@ -45,67 +45,9 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  if (req.method !== 'POST' || (req.url !== '/api/chat' && req.url !== '/api/tts' && req.url !== '/api/feedback')) {
+  if (req.method !== 'POST' || (req.url !== '/api/chat' && req.url !== '/api/tts')) {
     res.writeHead(404, { 'Content-Type': 'application/json', ...cors });
     return res.end(JSON.stringify({ error: 'Not found' }));
-  }
-
-  // --- Feedback endpoint ---
-  if (req.url === '/api/feedback') {
-    const feedbackLimited = takeFeedbackQuota();
-    if (feedbackLimited) {
-      res.writeHead(feedbackLimited.status, { 'Content-Type': 'application/json', ...cors });
-      return res.end(JSON.stringify({ error: feedbackLimited.error }));
-    }
-
-    try {
-      const { rating, question, answer } = await parseBody(req);
-
-      const webhookUrl = process.env.FEEDBACK_WEBHOOK_URL;
-      if (!webhookUrl) {
-        res.writeHead(503, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Feedback service not configured' }));
-      }
-      if (!rating || (rating !== 'up' && rating !== 'down')) {
-        res.writeHead(400, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'rating must be "up" or "down"' }));
-      }
-      if (!question || typeof question !== 'string') {
-        res.writeHead(400, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'question is required' }));
-      }
-      if (!answer || typeof answer !== 'string') {
-        res.writeHead(400, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'answer is required' }));
-      }
-
-      const payload = {
-        timestamp: new Date().toISOString(),
-        rating,
-        question: question.slice(0, 2000),
-        answer: answer.slice(0, 5000),
-      };
-
-      const webhookRes = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (!webhookRes.ok) {
-        const errBody = await webhookRes.text().catch(() => '');
-        console.error('Feedback webhook error:', webhookRes.status, errBody);
-        res.writeHead(502, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Feedback service error' }));
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
-      return res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('Feedback request error:', err);
-      res.writeHead(500, { 'Content-Type': 'application/json', ...cors });
-      return res.end(JSON.stringify({ error: 'Internal server error' }));
-    }
   }
 
   // --- TTS endpoint ---

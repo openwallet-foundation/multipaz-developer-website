@@ -270,61 +270,96 @@ function SpeakerButton({ text, apiUrl }) {
   );
 }
 
-function FeedbackButtons({ question, answer, apiUrl }) {
-  const [rating, setRating] = useState(null); // 'up' | 'down' | null
-  const [submitted, setSubmitted] = useState(false);
+const ASK_AI_ISSUE_URL =
+  'https://github.com/openwallet-foundation/multipaz-developer-website/issues/new';
 
-  const handleFeedback = async (value) => {
-    if (submitted) return;
-    const newRating = rating === value ? null : value;
-    setRating(newRating);
+// GitHub starts rejecting issues/new URLs around 6.8k chars (500 at ~6.8k,
+// 414 above ~8k). The bare URL is ~650 chars, so these caps together with the
+// "..." tails keep the full URL under ~5k, leaving room for longer page URLs.
+const MAX_TITLE_ENCODED = 100;
+const MAX_QUESTION_ENCODED = 1800;
+const MAX_ANSWER_ENCODED = 2400;
 
-    if (!newRating) return;
+function truncateEncoded(text, maxEncoded) {
+  if (encodeURIComponent(text).length <= maxEncoded) return text;
 
-    // POST to feedback endpoint — only lock on success
-    try {
-      const res = await fetch(`${apiUrl}/api/feedback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating: newRating, question, answer }),
-      });
-      if (res.ok) {
-        setSubmitted(true);
-      } else {
-        console.error('Feedback submit error:', res.status);
-        setRating(null);
-      }
-    } catch (err) {
-      console.error('Feedback submit error:', err);
-      setRating(null);
-    }
-  };
+  const budget = maxEncoded - 3; // room for "..."
+  if (budget < 0) return '';
 
+  let out = '';
+  let used = 0;
+  for (const ch of text) { // iterates by code point, never splits a surrogate pair
+    const len = encodeURIComponent(ch).length;
+    if (used + len > budget) break;
+    out += ch;
+    used += len;
+  }
+  return out + '...';
+}
+
+function quote(text) {
+  return text
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
+}
+
+// Opens a prefilled public issue instead of posting the question and answer to
+// our own backend. The user reviews the draft on GitHub before submitting.
+function buildAskAiIssueUrl(question, answer) {
+  const q = (question || '').trim();
+  const a = (answer || '').trim();
+  const qText = truncateEncoded(q, MAX_QUESTION_ENCODED);
+  const aText = truncateEncoded(a, MAX_ANSWER_ENCODED);
+  const pageUrl =
+    typeof window !== 'undefined'
+      ? window.location.href
+      : 'https://developer.multipaz.org';
+  const titleText = truncateEncoded(q.replace(/\s+/g, ' ').trim(), MAX_TITLE_ENCODED);
+  const title = `[Ask AI] ${titleText || 'Report a problem'}`;
+  const body = [
+    '## What was wrong?',
+    '<!-- Did the answer miss the docs, cite the wrong API, or just not help? -->',
+    '',
+    '## Question',
+    '',
+    q ? quote(qText) : '<!-- The question you asked -->',
+    '',
+    '## Answer (optional)',
+    '',
+    '<details>',
+    '<summary>Show the answer</summary>',
+    '',
+    a ? quote(aText) : '<!-- Paste the answer if it helps -->',
+    '',
+    '</details>',
+    '',
+    '## Page',
+    '',
+    pageUrl,
+    '',
+    '<!-- This issue is public. Please remove any personal information before submitting. -->',
+  ].join('\n');
+
+  return `${ASK_AI_ISSUE_URL}?template=ask-ai-feedback.md&title=${encodeURIComponent(
+    title,
+  )}&body=${encodeURIComponent(body)}`;
+}
+
+function ReportAnswerLink({ question, answer }) {
   return (
-    <div className={styles.feedbackButtons}>
-      <button
-        className={`${styles.feedbackButton} ${rating === 'up' ? styles.feedbackActive : ''}`}
-        onClick={() => handleFeedback('up')}
-        disabled={submitted && rating !== 'up'}
-        aria-label="Helpful (anonymous feedback)"
-        title="Helpful (anonymous feedback)"
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-          <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
-        </svg>
-      </button>
-      <button
-        className={`${styles.feedbackButton} ${rating === 'down' ? styles.feedbackActive : ''}`}
-        onClick={() => handleFeedback('down')}
-        disabled={submitted && rating !== 'down'}
-        aria-label="Not helpful (anonymous feedback)"
-        title="Not helpful (anonymous feedback)"
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-          <path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z" />
-        </svg>
-      </button>
-    </div>
+    <a
+      className={styles.reportLink}
+      href={buildAskAiIssueUrl(question, answer)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Opens a prefilled public GitHub issue you can review before submitting"
+    >
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+        <path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z" />
+      </svg>
+      Something wrong? Report it
+    </a>
   );
 }
 
@@ -348,7 +383,7 @@ function MessageBubble({ role, content, question, showFollowUps, onFollowUp, bas
       </div>
       {role === 'assistant' && content && (
         <div className={styles.messageActions}>
-          <FeedbackButtons question={question} answer={content} apiUrl={apiUrl} />
+          <ReportAnswerLink question={question} answer={content} />
           <SpeakerButton text={content} apiUrl={apiUrl} />
         </div>
       )}
@@ -550,7 +585,7 @@ export default function AskAIWidget() {
           </div>
           {showBanner && (
             <div className={styles.pilotStrip}>
-              🧪 Experimental — feedback is anonymous, no personal data is collected. <a href="https://github.com/openwallet-foundation/multipaz-developer-website/issues" target="_blank" rel="noopener noreferrer">Report issues</a>
+              🧪 Experimental — answers may be wrong or incomplete. Use “Report it” under any answer to tell us.
               <button
                 className={styles.pilotDismiss}
                 onClick={() => { setShowBanner(false); sessionStorage.setItem('askAiBannerDismissed', 'true'); }}
