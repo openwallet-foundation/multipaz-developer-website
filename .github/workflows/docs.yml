@@ -143,7 +143,7 @@ jobs:
         env:
           NODE_ENV: production
           ASK_AI_API_URL: ${{ vars.ASK_AI_API_URL }}
-          DOCUSAURUS_URL: https://${{ github.repository_owner }}.github.io
+          DOCUSAURUS_URL: ${{ vars.WEBSITE_ENVIRONMENT == 'PRODUCTION' && 'https://developer.multipaz.org' || format('https://{0}.github.io', github.repository_owner) }}
           # Dynamic baseUrl: PRODUCTION uses /, otherwise uses /repository-name/
           DOCUSAURUS_BASEURL: ${{ vars.WEBSITE_ENVIRONMENT == 'PRODUCTION' && '/' || format('/{0}/', github.event.repository.name) }}
         run: |

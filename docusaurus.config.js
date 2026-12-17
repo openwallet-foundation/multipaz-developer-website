@@ -373,7 +373,7 @@ const config = {
             ],
           },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} Open Wallet Foundation.`,
+        copyright: `Copyright Linux Foundation Europe<br/>For web site terms of use, trademark policy and other project policies please see <a href="https://linuxfoundation.eu/en/policies" target="_blank" rel="noopener noreferrer">https://linuxfoundation.eu/en/policies</a>.`,
       },
       prism: {
         theme: prismThemes.github,
