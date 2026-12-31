@@ -1,10 +1,37 @@
 .container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+}
+
+.intro {
+  max-width: 720px;
+  margin: 0 auto 2.5rem;
+  text-align: center;
+}
+
+.introTitle {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.introText {
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: var(--ifm-color-emphasis-800);
+  margin-bottom: 0.75rem;
+}
+
+.introText:last-child {
+  margin-bottom: 0;
+}
+
+.cards {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 1.5rem;
-  padding: 2rem;
-  background: var(--ifm-background-color);
 }
 
 .card {
@@ -37,4 +64,18 @@
 
 .description {
   font-size: 0.95rem;
+}
+
+@media screen and (max-width: 480px) {
+  .container {
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  .introTitle {
+    font-size: 1.35rem;
+  }
+
+  .introText {
+    font-size: 1rem;
+  }
 }

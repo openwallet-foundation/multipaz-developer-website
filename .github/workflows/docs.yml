@@ -166,6 +166,42 @@ jobs:
           node api/build-docs-context.js
           cp api/docs-context.txt build/llms-full.txt
 
+      - name: Generate Markdown variants for agents
+        # Markdown twins of every content page (build/__md/<route>.md), served
+        # to requests with `Accept: text/markdown` by the Vercel routing rules
+        # assembled in the next step.
+        run: |
+          cd docusaurus-repo
+          node scripts/build-markdown.mjs
+
+      - name: Assemble Vercel build output
+        # Build Output API v3 tree (.vercel/output) so the site is deployed to
+        # Vercel prebuilt; Skipped when the Vercel project variables are not
+        # configured (e.g. forks).
+        run: |
+          cd docusaurus-repo
+          node scripts/prepare-vercel-output.mjs
+
+      - name: Deploy preview to Vercel
+        if: github.event_name == 'workflow_dispatch' && vars.VERCEL_PROJECT_ID != ''
+        run: |
+          cd docusaurus-repo
+          npx vercel@latest deploy --prebuilt --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+
+      - name: Deploy production to Vercel
+        if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && vars.VERCEL_PROJECT_ID != ''
+        run: |
+          cd docusaurus-repo
+          npx vercel@latest deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
