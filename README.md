@@ -224,6 +224,52 @@ There are two ways to control it:
 configured for this. The checkbox is authoritative on manual runs; the variable
 only governs automatic runs.
 
+### Build and hosting split (Actions builds, the host only serves)
+
+The build pipeline and the hosting are deliberately separated, so the hosting can
+change without touching the build (and vice versa):
+
+- **GitHub Actions is the build system.** Everything expensive or
+  platform-specific runs in [`.github/workflows/docs.yml`](.github/workflows/docs.yml):
+  JDK 21 + Gradle/Dokka KDoc generation for both Kotlin repositories, the
+  sibling-repo checkout and `copy_docs.sh` content assembly (changelog,
+  contributing guides, README append into `docs/index.md`), `npm ci` + the
+  Docusaurus build, `llms-full.txt`, and the per-page Markdown twins
+  (`npm run build:markdown`).
+- **Hosting is pluggable:**
+  - **GitHub Pages (current production).** The workflow uploads `build/` with
+    `actions/upload-pages-artifact`; no Vercel involved.
+  - **Vercel (Markdown content negotiation).** CI assembles a Build Output API
+    v3 tree in `.vercel/output` (`npm run build:vercel-output`) and deploys it
+    prebuilt: `npx vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN"`.
+    The Vercel project is **not git-connected** — Vercel never builds; it only
+    serves the finished static output plus `Accept: text/markdown` routing
+    (see `scripts/prepare-vercel-output.mjs`). All Vercel steps are guarded by
+    `vars.VERCEL_PROJECT_ID != ''`, so forks (and the Pages setup) skip them
+    automatically.
+
+**Why not let Vercel build everything?**
+
+1. The build needs a JDK (Dokka); Vercel's build image doesn't ship one, so it
+   would be installed on every build — slow and fragile, and the Gradle/KDoc
+   caches managed in Actions don't carry over.
+2. Content assembly depends on checking out the Kotlin repositories at build
+   time (`copy_docs.sh`).
+3. Actions gives exact trigger control: push to `main`, `repository_dispatch`
+   from the Kotlin repos, and `workflow_dispatch` with the `build_kdocs`
+   checkbox. A git-connected Vercel project would rebuild on every push/PR by
+   its own rules, duplicating heavy Dokka runs.
+
+**Vercel repository settings (only needed for the negotiation deployment):**
+
+| Setting | Where | Value |
+|---|---|---|
+| `VERCEL_TOKEN` (secret) | Settings → Secrets and variables → Actions → Secrets | Team-scoped token with Deployments permission |
+| `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (variables) | Settings → Secrets and variables → Actions → Variables | IDs from the Vercel project |
+| Project framework / build | Vercel project settings | Framework preset **Other**, no build command, **not** connected to the GitHub repo |
+| Deployment protection | Vercel project settings | Off (agents and scans need public access) |
+| Domain | Vercel project → Domains | `developer.multipaz.org`, then switch the DNS CNAME to Vercel (GitHub Pages stays as instant rollback) |
+
 ### Required Repository Settings
 
 To enable automatic documentation updates between repositories, you need to set up a Personal Access Token (PAT).
