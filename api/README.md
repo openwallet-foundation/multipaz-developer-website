@@ -40,6 +40,46 @@ ELEVENLABS_API_KEY=your_key \
 node server.js
 ```
 
+## Deploying
+
+The API is deployed to Vercel by CI: the [Build and Deploy Ask AI](../.github/workflows/ask-ai.yml) workflow runs on every push to `main` that touches `api/` or a docs content directory (`docs/`, `codelabs/`, `contributing/`, `blog/`), and can be triggered manually (Actions → *Build and Deploy Ask AI* → Run workflow) to redeploy without a new push. Each run:
+
+1. `npm ci` and `npm test` — failing tests block the deploy.
+2. Regenerates `docs-context.txt` (`node build-docs-context.js`), so the chat answers from the docs as merged.
+3. Deploys `api/` to the Vercel project with the CLI.
+4. Smoke-tests the new deployment: `GET /api/chat` and `POST /api/feedback` must return 404, and `POST /api/chat` must stream an answer.
+
+Required repository configuration (Settings → Secrets and variables → Actions):
+
+| Name | Kind | Used for |
+|---|---|---|
+| `VERCEL_TOKEN` | Secret | Vercel API token (shared with the website deploy in `docs.yml`) — must belong to a user with access to the Ask AI project's team |
+| `VERCEL_ORG_ID` | Variable | Vercel team ID (shared with the website deploy) |
+| `ASK_AI_VERCEL_PROJECT_ID` | Variable | The **Ask AI** project's ID — not `VERCEL_PROJECT_ID`, which is the website project |
+
+When `ASK_AI_VERCEL_PROJECT_ID` is unset (e.g. on forks), the workflow still tests and builds the context but skips the deploy.
+
+### Break-glass manual deploy
+
+If Actions is unavailable, the CLI equivalent of the CI deploy:
+
+```bash
+cd api
+node build-docs-context.js
+VERCEL_ORG_ID=<org id> VERCEL_PROJECT_ID=<ask-ai project id> \
+  npx vercel@latest deploy --prod --yes --token <token>
+```
+
+No local `.vercel` linkage is needed (it is git-ignored): the org and project IDs scope the deploy.
+
+### Dashboard-only settings
+
+These live in the Vercel project, not in git. Recreate them if the project ever has to be:
+
+- Framework preset: Node (a single `server.js` function).
+- Environment variables: the table above (`GEMINI_API_KEY`, …).
+- Firewall rate limits: `POST /api/chat` 20 requests/minute per IP, `POST /api/tts` 10 requests/minute per IP.
+
 ## Rate limiting
 
 Per-IP limits are enforced by **Vercel's firewall at the edge**, before the function runs. They apply to the Vercel deployment, not to a server run directly (`node server.js`, including the Dockerfile).

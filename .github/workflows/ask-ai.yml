@@ -1,0 +1,90 @@
+name: Build and Deploy Ask AI to Vercel
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - 'docs/**'
+      - 'codelabs/**'
+      - 'contributing/**'
+      - 'blog/**'
+      - '.github/workflows/ask-ai.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ask AI deploys are quick; when two overlap (e.g. two content merges close
+# together), queue them rather than cancelling mid-deploy.
+concurrency:
+  group: ask-ai-deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  deploy:
+    name: Test and deploy Ask AI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Regenerate docs context
+        # docs-context.txt is a build artifact (git-ignored), so it is
+        # regenerated on every deploy and the chat answers from the docs as
+        # merged.
+        run: node build-docs-context.js
+
+      - name: Deploy to Vercel
+        id: deploy
+        if: vars.ASK_AI_VERCEL_PROJECT_ID != ''
+        run: |
+          npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" | tee vercel-deploy.log
+          url=$(grep -Eo 'https://[a-z0-9.-]+\.vercel\.app' vercel-deploy.log | tail -1)
+          if [ -z "$url" ]; then echo "::error::could not parse deployment URL"; cat vercel-deploy.log; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          # Not vars.VERCEL_PROJECT_ID: that one is the website project (docs.yml).
+          VERCEL_PROJECT_ID: ${{ vars.ASK_AI_VERCEL_PROJECT_ID }}
+
+      - name: Smoke test the deployment
+        if: steps.deploy.outputs.url != ''
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          echo "Smoke testing $DEPLOY_URL"
+          # Routing sanity: only POST /api/chat and POST /api/tts are served.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$DEPLOY_URL/api/chat")
+          [ "$code" = "404" ] || { echo "::error::GET /api/chat returned $code, expected 404"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$DEPLOY_URL/api/feedback" -H 'Content-Type: application/json' --data '{}')
+          [ "$code" = "404" ] || { echo "::error::POST /api/feedback returned $code, expected 404"; exit 1; }
+          # End-to-end: the chat endpoint must stream an answer. gemini.js
+          # switches to the fallback model after 15s without a first chunk
+          # (#127), so a healthy deployment answers well within 45s.
+          first_event=$(curl -s --max-time 45 -X POST "$DEPLOY_URL/api/chat" \
+            -H 'Content-Type: application/json' \
+            --data '{"messages":[{"role":"user","content":"What is Multipaz?"}]}' \
+            | grep -m1 -o '"type":"[a-z]*"' || true)
+          echo "First SSE event: ${first_event:-<none>}"
+          [ "$first_event" = '"type":"text"' ] || { echo "::error::POST /api/chat did not stream an answer"; exit 1; }

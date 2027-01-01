@@ -2,7 +2,8 @@
   {
     "repo": "openwallet-foundation/multipaz-developer-website",
     "workflows": [
-      { "file": "docs.yml", "label": "Build and Deploy Docusaurus with KDocs" }
+      { "file": "docs.yml", "label": "Build and Deploy Docusaurus with KDocs" },
+      { "file": "ask-ai.yml", "label": "Build and Deploy Ask AI to Vercel" }
     ]
   },
   {
