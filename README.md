@@ -76,14 +76,16 @@ The site includes an AI chat widget ("Ask AI") that lets developers ask question
                │ POST /api/chat
                ▼
 ┌──────────────────────────────────┐
-│  Vercel Serverless (api/)        │
+│  Vercel Node Function (api/)     │
 │                                  │
-│  api/chat.js                     │
-│  └─ Gemini 2.5 Flash            │
-│     + full docs as system prompt │
+│  api/server.js                   │
+│  └─ Gemini 3.5 Flash (low        │
+│     thinking, fallback to        │
+│     flash-lite), BM25-selected   │
+│     doc excerpts as the prompt   │
 │                                  │
-│  docs-context.txt (bundled)      │
-│  └─ Built by build-docs-context  │
+│  docs-context.txt (regenerated   │
+│  on every deploy)                │
 └──────────────────────────────────┘
 ```
 
@@ -123,7 +125,7 @@ cd api
 npm run build-context
 ```
 
-This fetches the latest remote files and re-aggregates everything into `docs-context.txt`. Run `npm run build-context` before deploying; `server.js` loads the file at startup, so it must be included in the API function bundle.
+This fetches the latest remote files and re-aggregates everything into `docs-context.txt`. The file is a build artifact (git-ignored) and is regenerated on every Ask AI deploy; a local rebuild is only needed to run the API outside CI (`npm run dev` does it). `server.js` loads the file at startup, so it must be present in the function bundle.
 
 ### Adding new documentation sources
 
@@ -151,14 +153,9 @@ Per-IP limits are enforced by Vercel's firewall, not by the app. These apply to 
 
 ### Deploying the API server to Vercel
 
-```bash
-cd api
-npm install
-npm run build-context   # rebuild docs-context.txt
-vercel --prod           # deploy to production
-```
+Deploys are automated: the [Build and Deploy Ask AI](.github/workflows/ask-ai.yml) workflow deploys `api/` on every push to `main` that touches `api/` or a docs content directory (`docs/`, `codelabs/`, `contributing/`, `blog/`), and can be triggered manually to redeploy without a new push. Each run regenerates `docs-context.txt`, runs the API tests, deploys, and smoke-tests the new deployment.
 
-On first deploy, Vercel will prompt you to link the project. After that, subsequent deploys with `vercel --prod` will update the production deployment.
+See [api/README.md](api/README.md#deploying) for the required repository variables (`ASK_AI_VERCEL_PROJECT_ID`, plus the shared `VERCEL_TOKEN`/`VERCEL_ORG_ID`) and the break-glass manual deploy.
 
 ## CI Config
 
